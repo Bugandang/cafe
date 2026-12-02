@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Уютное Кафе 3D ☕</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{overflow:hidden;font-family:'Georgia',serif;background:#000;user-select:none;}
+canvas{display:block;}
+
+/* Стартовый экран */
+#startScreen{position:fixed;inset:0;background:rgba(30,15,5,.88);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:1000;cursor:pointer;}
+#startScreen h1{font-size:36px;color:#f9a825;margin-bottom:10px;}
+#startScreen p{font-size:16px;color:rgba(255,255,255,.75);margin-bottom:6px;}
+#startScreen small{font-size:13px;color:rgba(255,255,255,.45);}
+#startScreen.hidden{display:none;}
+
+/* Прицел */
+#crosshair{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:20px;height:20px;pointer-events:none;z-index:200;opacity:0;}
+#crosshair::before,#crosshair::after{content:'';position:absolute;background:rgba(255,255,255,.85);}
+#crosshair::before{width:2px;height:100%;left:50%;transform:translateX(-50%);}
+#crosshair::after{height:2px;width:100%;top:50%;transform:translateY(-50%);}
+#crosshair.show{opacity:1;}
+
+/* Подсказка взаимодействия */
+#eHint{position:fixed;bottom:calc(50% - 60px);left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.6);color:white;border-radius:10px;padding:5px 14px;
+  font-size:13px;pointer-events:none;z-index:200;opacity:0;transition:opacity .2s;
+  border:1px solid rgba(255,255,255,.25);}
+#eHint.show{opacity:1;}
+
+/* Управление */
+#controls-hint{position:fixed;top:12px;left:14px;background:rgba(0,0,0,.45);
+  color:rgba(255,255,255,.65);border-radius:10px;padding:6px 12px;font-size:11px;
+  pointer-events:none;z-index:200;line-height:1.7;}
+
+/* Гостевые пузыри */
+.bubble{position:fixed;transform:translate(-50%,-100%);background:white;border-radius:14px;
+  padding:6px 12px;font-size:20px;white-space:nowrap;box-shadow:0 3px 12px rgba(0,0,0,.2);
+  pointer-events:none;z-index:100;transition:opacity .3s;}
+.bubble::after{content:'';position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);
+  border:8px solid transparent;border-top-color:white;border-bottom:0;}
+.pbar{position:fixed;transform:translateX(-50%);width:58px;height:5px;background:#ddd;
+  border-radius:3px;overflow:hidden;pointer-events:none;z-index:100;}
+.pfill{height:100%;border-radius:3px;transition:width .4s,background .4s;}
+
+/* Название машины при наведении */
+#machlbl{position:fixed;transform:translateX(-50%);background:rgba(0,0,0,.65);
+  color:white;padding:5px 12px;border-radius:10px;font-size:13px;
+  pointer-events:none;z-index:200;opacity:0;transition:opacity .2s;}
+
+/* Меню печи / блендера */
+#ovenmenu,#blendermenu{position:fixed;display:none;
+  border-radius:16px;padding:12px;gap:8px;flex-wrap:wrap;z-index:300;
+  box-shadow:0 6px 24px rgba(0,0,0,.5);width:168px;}
+#ovenmenu{background:rgba(40,20,5,.92);border:1.5px solid rgba(255,160,50,.4);}
+#blendermenu{background:rgba(5,20,40,.92);border:1.5px solid rgba(50,160,255,.4);}
+#ovenmenu.show,#blendermenu.show{display:flex;}
+.pmenu-btn{width:60px;height:60px;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.2);
+  border-radius:12px;font-size:26px;cursor:pointer;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:2px;transition:transform .12s,background .15s;}
+.pmenu-btn:hover{transform:scale(1.1);background:rgba(255,255,255,.25);}
+.pmenu-nm{font-size:8px;color:rgba(255,255,255,.7);}
+
+/* Поднос */
+#traycol{position:fixed;bottom:12px;right:14px;display:flex;flex-direction:column;
+  align-items:center;gap:6px;z-index:50;}
+#traylbl{font-size:10px;color:rgba(255,255,255,.5);}
+#tray{width:118px;height:70px;background:linear-gradient(135deg,#c9956a,#a0714a);
+  border-radius:10px;box-shadow:inset 0 2px 5px rgba(0,0,0,.35),0 3px 8px rgba(0,0,0,.4);
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;padding:6px;}
+.ti{font-size:24px;}
+#sbtn{padding:7px 15px;background:linear-gradient(135deg,#f06292,#e91e63);color:white;
+  border:none;border-radius:18px;font-size:13px;cursor:pointer;font-family:inherit;
+  opacity:0;transition:opacity .3s,transform .12s;}
+#sbtn.vis{opacity:1;}#sbtn:hover{transform:scale(1.05);}
+#cbtn{padding:4px 11px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.6);
+  border:1px solid rgba(255,255,255,.2);border-radius:12px;font-size:10px;cursor:pointer;}
+
+/* HUD */
+#hud{position:fixed;top:12px;left:50%;transform:translateX(-50%);
+  background:rgba(255,255,255,.55);backdrop-filter:blur(6px);border-radius:28px;
+  padding:7px 22px;display:flex;gap:16px;align-items:center;
+  box-shadow:0 3px 14px rgba(0,0,0,.12);font-size:14px;color:#5a3010;}
+#cv{font-weight:bold;color:#f57c00;font-size:16px;}
+#hv{font-weight:bold;color:#e91e63;font-size:16px;}
+
+/* Shop */
+#shopbtn{position:fixed;top:12px;right:14px;background:linear-gradient(135deg,#ffb300,#f57c00);
+  color:white;border:none;border-radius:18px;padding:7px 14px;font-size:13px;cursor:pointer;font-family:inherit;}
+#shopov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:400;align-items:center;justify-content:center;}
+#shopov.show{display:flex;}
+#shopbox{background:linear-gradient(135deg,#fff9f0,#fce4ec);border-radius:22px;padding:26px 30px;
+  min-width:290px;box-shadow:0 8px 36px rgba(0,0,0,.25);animation:popIn .4s cubic-bezier(.17,.67,.3,1.3);}
+@keyframes popIn{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
+#shopbox h2{font-size:20px;color:#c2185b;margin-bottom:14px;text-align:center;}
+.si{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;
+  background:rgba(255,255,255,.55);margin-bottom:7px;cursor:pointer;transition:transform .12s,background .15s;}
+.si:hover{transform:scale(1.02);background:rgba(255,255,255,.9);}
+.si.owned{opacity:.5;pointer-events:none;}
+.si-em{font-size:26px;}.si-nm{font-size:13px;color:#5a3010;font-weight:bold;}.si-pr{font-size:11px;color:#f57c00;}
+#shopcls{display:block;margin:14px auto 0;padding:9px 26px;background:linear-gradient(135deg,#f06292,#e91e63);
+  color:white;border:none;border-radius:18px;font-size:14px;cursor:pointer;font-family:inherit;}
+
+/* Tip */
+#tip{position:fixed;bottom:12px;left:14px;max-width:calc(100% - 200px);
+  background:rgba(255,255,255,.72);backdrop-filter:blur(4px);border-radius:18px;
+  padding:7px 16px;font-size:13px;color:#4a4a4a;pointer-events:none;transition:opacity .5s;}
+
+/* Sparkle */
+.sparkle{position:fixed;pointer-events:none;z-index:300;font-size:22px;animation:spk .8s ease-out forwards;}
+@keyframes spk{from{transform:scale(0);opacity:1}to{transform:scale(1.6) translateY(-50px);opacity:0}}
+.cpop{position:fixed;pointer-events:none;z-index:300;font-size:20px;font-weight:bold;
+  color:#f57c00;animation:cp 1s ease-out forwards;text-shadow:0 1px 4px rgba(0,0,0,.3);}
+@keyframes cp{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-55px)}}
+
+/* Прогресс приготовления */
+#brewbar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
+  width:200px;height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;
+  opacity:0;transition:opacity .3s;}
+#brewbar.show{opacity:1;}
+#brewfill{height:100%;width:0;background:linear-gradient(90deg,#f9a825,#ff6f00);border-radius:4px;transition:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- Стартовый экран -->
+<div id="startScreen">
+  <h1>☕ Уютное Кафе</h1>
+  <p>Нажми чтобы начать</p>
+  <small>WASD — движение &nbsp;|&nbsp; Мышь — взгляд &nbsp;|&nbsp; E — взаимодействие &nbsp;|&nbsp; Esc — пауза</small>
+</div>
+
+<!-- Прицел -->
+<div id="crosshair"></div>
+<!-- Подсказка E -->
+<div id="eHint"></div>
+<!-- Подсказка управления -->
+<div id="controls-hint">WASD — движение<br>E — использовать<br>Enter — подать<br>P — очистить поднос<br>Esc — пауза</div>
+
+<div id="machlbl"></div>
+<div id="ovenmenu"></div>
+<div id="blendermenu"></div>
+
+<div id="traycol">
+  <div id="traylbl">Поднос</div>
+  <div id="tray"><div id="trayitems"></div></div>
+  <button id="sbtn">Подать 🍽️</button>
+  <button id="cbtn">Очистить ✕</button>
+</div>
+
+<div id="hud">🪙 <span id="cv">0</span> &nbsp; ☕ Кафе &nbsp; 😊 <span id="hv">0</span></div>
+<button id="shopbtn">🛍️ Украсить</button>
+
+<div id="shopov">
+  <div id="shopbox">
+    <h2>🛍️ Украшения кафе</h2>
+    <div id="shoplist"></div>
+    <button id="shopcls">Закрыть</button>
+  </div>
+</div>
+
+<div id="tip">Нажми на машину чтобы начать готовить! ☕</div>
+<div id="brewbar"><div id="brewfill"></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+// ── RENDERER ─────────────────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf0dcc4);
+scene.fog = new THREE.Fog(0xf0dcc4, 10, 24);
+
+const camera = new THREE.PerspectiveCamera(72,1,.1,50);
+camera.position.set(0,1.9,6.3);
+
+function resize(){
+  const W=innerWidth,H=innerHeight;
+  renderer.setSize(W,H);
+  camera.aspect=W/H; camera.updateProjectionMatrix();
+}
+resize(); window.addEventListener('resize',resize);
+
+// ── POINTER LOCK / ДВИЖЕНИЕ ───────────────────────────────────────────────
+const controls = new PointerLockControls(camera, document.body);
+scene.add(controls.object);
+
+const startScreen = document.getElementById('startScreen');
+const crosshair   = document.getElementById('crosshair');
+
+let menuOpen = false; // Печь открыта → мышь нужна для выбора
+
+document.getElementById('startScreen').addEventListener('click', () => controls.lock());
+controls.addEventListener('lock',   () => { startScreen.classList.add('hidden'); crosshair.classList.add('show'); });
+controls.addEventListener('unlock', () => {
+  crosshair.classList.remove('show');
+  document.getElementById('eHint').classList.remove('show');
+  if(!menuOpen) startScreen.classList.remove('hidden');
+});
+
+const keys={};
+document.addEventListener('keydown', e => { keys[e.code]=true; });
+document.addEventListener('keyup',   e => { keys[e.code]=false; });
+
+// Прыжок / покачивание
+let bobTime=0;
+
+function movePlayer(dt){
+  if(!controls.isLocked) return;
+  const spd=3.5;
+  const fwd = new THREE.Vector3(); controls.getDirection(fwd); fwd.y=0; fwd.normalize();
+  const rgt = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0,1,0));
+
+  if(keys['KeyW']||keys['ArrowUp'])    camera.position.addScaledVector(fwd,  spd*dt);
+  if(keys['KeyS']||keys['ArrowDown'])  camera.position.addScaledVector(fwd, -spd*dt);
+  if(keys['KeyA']||keys['ArrowLeft'])  camera.position.addScaledVector(rgt, -spd*dt);
+  if(keys['KeyD']||keys['ArrowRight']) camera.position.addScaledVector(rgt,  spd*dt);
+
+  // Границы комнаты
+  camera.position.x = Math.max(-7.5, Math.min(7.5, camera.position.x));
+  camera.position.z = Math.max(-7.0, Math.min(7.2, camera.position.z));
+  // Не проходить сквозь стойку
+  if(camera.position.z < 5.0 && camera.position.z > 3.4) camera.position.z=5.0;
+  // Покачивание при ходьбе
+  const moving = keys['KeyW']||keys['KeyS']||keys['KeyA']||keys['KeyD']||keys['ArrowUp']||keys['ArrowDown']||keys['ArrowLeft']||keys['ArrowRight'];
+  bobTime += moving ? dt*7 : 0;
+  camera.position.y = 1.9 + Math.sin(bobTime)*0.04;
+}
+
+// E-взаимодействие
+let interactTarget=null;
+document.addEventListener('keydown', e=>{
+  if(e.code==='KeyE'){
+    if(interactTarget==='__serve__') serve();
+    else if(interactTarget) handleMachineClick(interactTarget);
+  }
+  if(e.code==='Enter') serve();
+  if(e.code==='KeyP') clearTray();
+  if(e.code==='Escape' && menuOpen){
+    document.getElementById('ovenmenu').classList.remove('show');
+    menuOpen=false;
+  }
+});
+
+// ── LIGHTS ────────────────────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0xfff5e0,.65));
+const sun=new THREE.DirectionalLight(0xfff0d0,1.0);
+sun.position.set(3,8,5); sun.castShadow=true; sun.shadow.mapSize.setScalar(1024);
+scene.add(sun);
+[-4,4].forEach(x=>{const l=new THREE.PointLight(0xffaa44,1.5,12);l.position.set(x,3.8,-2);scene.add(l);});
+const ceilLamp=new THREE.PointLight(0xfff9c4,2,10);
+ceilLamp.position.set(0,5.8,-0.5); scene.add(ceilLamp);
+
+// ── MATERIAL HELPERS ──────────────────────────────────────────────────────
+function lm(c){return new THREE.MeshLambertMaterial({color:c});}
+function pm(c,e=0,s=20){return new THREE.MeshPhongMaterial({color:c,emissive:e,shininess:s});}
+function tm(c,op){return new THREE.MeshPhongMaterial({color:c,transparent:true,opacity:op,shininess:30});}
+
+function addBox(parent,w,h,d,mat,x,y,z,rx=0,ry=0,rz=0){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z); m.rotation.set(rx,ry,rz);
+  m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
+}
+function addCyl(parent,rt,rb,h,seg,mat,x,y,z,rx=0,ry=0){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);
+  m.position.set(x,y,z); m.rotation.set(rx,ry,0);
+  m.castShadow=true; parent.add(m); return m;
+}
+function addSph(parent,r,mat,x,y,z){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(r,10,8),mat);
+  m.position.set(x,y,z); m.castShadow=true; parent.add(m); return m;
+}
+
+// ── ROOM ─────────────────────────────────────────────────────────────────
+// Floor
+const floorM=new THREE.Mesh(new THREE.PlaneGeometry(18,16),lm(0xc9a27a));
+floorM.rotation.x=-Math.PI/2; floorM.receiveShadow=true; scene.add(floorM);
+for(let i=-8;i<9;i+=0.9){
+  const pl=new THREE.Mesh(new THREE.PlaneGeometry(.04,16),lm(0xb08060));
+  pl.rotation.x=-Math.PI/2; pl.position.set(i,.001,0); scene.add(pl);
+}
+// Walls
+[[18,8,0xd4956a,0,4,-8,0,0],[16,8,0xcc8a5a,-9,4,0,0,Math.PI/2],[16,8,0xcc8a5a,9,4,0,0,-Math.PI/2]].forEach(([w,h,c,x,y,z,rx,ry])=>{
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lm(c));
+  m.position.set(x,y,z); m.rotation.set(rx,ry,0); m.receiveShadow=true; scene.add(m);
+});
+const ceil=new THREE.Mesh(new THREE.PlaneGeometry(18,16),lm(0xf5e6d3));
+ceil.rotation.x=Math.PI/2; ceil.position.y=7.5; scene.add(ceil);
+
+// Ceiling lamp
+addCyl(scene,0,0.45,0,.8,8,lm(0xffe082),0,7.5,-0.5);
+addCyl(scene,.35,.5,.4,8,lm(0xffe082),0,7.3,-0.5);
+const ceilLampMesh=addCyl(scene,.04,.04,.9,6,lm(0xaaaaaa),0,7.0,-0.5);
+
+// Windows
+function addWindow(x){
+  const g=new THREE.Mesh(new THREE.PlaneGeometry(1.8,1.9),
+    new THREE.MeshPhongMaterial({color:0xa8d8f0,transparent:true,opacity:0.45,shininess:80}));
+  g.position.set(x,3,-7.95); scene.add(g);
+  [[1.86,.1,.1,x,4,-7.9],[1.86,.1,.1,x,2.05,-7.9],[.1,1.95,.1,x-.9,3.02,-7.9],[.1,1.95,.1,x+.9,3.02,-7.9]].forEach(([w,h,d,px,py,pz])=>{
+    const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lm(0x7a4a1e));
+    b.position.set(px,py,pz); b.castShadow=true; scene.add(b);
+  });
+  [-0.76,0.76].forEach(ox=>{
+    const c=new THREE.Mesh(new THREE.BoxGeometry(.28,2,.07),lm(0xe91e63));
+    c.position.set(x+ox,3,-7.88); c.castShadow=true; scene.add(c);
+  });
+}
+addWindow(-4.5); addWindow(4.5);
+
+// ── COUNTER ───────────────────────────────────────────────────────────────
+const CTRZ=4.2, CTRY=0.96;
+const ctrBody=new THREE.Mesh(new THREE.BoxGeometry(16,.95,1.35),lm(0x5a3010));
+ctrBody.position.set(0,.475,CTRZ); ctrBody.castShadow=true; ctrBody.receiveShadow=true; scene.add(ctrBody);
+const ctrTop=new THREE.Mesh(new THREE.BoxGeometry(16,.12,1.45),pm(0x9b6a35));
+ctrTop.position.set(0,CTRY,CTRZ); ctrTop.receiveShadow=true; scene.add(ctrTop);
+
+// ── TABLES & CHAIRS ───────────────────────────────────────────────────────
+const TABLE_CFG=[{x:-4.8,z:-1.5},{x:0,z:-3.2},{x:4.8,z:-1.5}];
+TABLE_CFG.forEach(({x,z})=>{
+  const g=new THREE.Group();
+  addBox(g,1.5,.1,1.0,pm(0x8B5E3C),0,.82,0);
+  [[-0.6,-0.35],[0.6,-0.35],[-0.6,.35],[0.6,.35]].forEach(([lx,lz])=>addCyl(g,.04,.04,.82,6,lm(0x5a3010),lx,.41,lz));
+  addCyl(g,.055,.04,.18,8,pm(0x7986cb),.4,.95,0);
+  addSph(g,.08,pm(0xf48fb1),.4,1.14,0);
+  g.position.set(x,0,z); scene.add(g);
+  // Chair
+  const cg=new THREE.Group();
+  addBox(cg,.75,.07,.65,pm(0xc2185b),0,.45,0);
+  addBox(cg,.75,.52,.07,pm(0xe91e63),0,.73,-0.29);
+  [[-0.3,-0.29],[0.3,-0.29],[-0.3,.29],[0.3,.29]].forEach(([lx,lz])=>addCyl(cg,.03,.03,.45,6,lm(0xad1457),lx,.22,lz));
+  cg.position.set(x,0,z-.62); scene.add(cg);
+});
+
+// ── МАШИНЫ НА СТОЙКЕ ─────────────────────────────────────────────────────
+const machineGroups={}; // id → {group, meshes, ledMesh, state, item, x}
+const allClickable=[]; // {mesh, id}
+
+function regClickable(mesh, id){ mesh.userData.machineId=id; allClickable.push(mesh); }
+
+function buildCoffeeMachine(id, x, color, accentColor){
+  const g=new THREE.Group();
+  const mat=pm(color,0,30);
+  const acc=pm(accentColor,0,40);
+  // Main body
+  const body=addBox(g,.46,.82,.38,mat,0,.41,0);
+  regClickable(body,id);
+  // Water tank on top
+  const tank=addBox(g,.34,.22,.28,pm(0x1a1a1a),0,.92,-0.04);
+  regClickable(tank,id);
+  // Display screen
+  const screen=addBox(g,.18,.1,.02,pm(0x00bcd4,0x004a5e),-.1,.72,.2);
+  regClickable(screen,id);
+  // Spout
+  const spout=addCyl(g,.02,.015,.2,6,pm(0xaaaaaa,0,80),.04,.56,.2,-Math.PI/2);
+  regClickable(spout,id);
+  // Cup tray
+  const tray=addBox(g,.42,.04,.34,pm(0x555555),0,.04,.04);
+  regClickable(tray,id);
+  // LED indicator
+  const led=addSph(g,.03,pm(0x22ff22,0x00aa00),.18,.72,.2);
+  // Button
+  addSph(g,.035,pm(accentColor,0,50),.17,.62,.2);
+  g.position.set(x,CTRY,CTRZ-.22);
+  scene.add(g);
+  return {group:g,meshes:[body,tank,tray],ledMesh:led,state:'idle'};
+}
+
+function buildKettle(id,x){
+  const g=new THREE.Group();
+  const mat=pm(0x5c7a9c,0,50);
+  // Body (wide cylinder)
+  const body=addCyl(g,.19,.16,.52,10,mat,0,.26,0);
+  regClickable(body,id);
+  // Lid
+  const lid=addCyl(g,.16,.18,.06,10,pm(0x4a6680),0,.55,0);
+  regClickable(lid,id);
+  // Knob on lid
+  addCyl(g,.03,.03,.07,6,pm(0x888888),0,.61,0);
+  // Spout (angled box)
+  const spout=addBox(g,.06,.06,.28,pm(0x6a8aac),-.08,.38,.18,0,-.4,-.3);
+  regClickable(spout,id);
+  // Handle (curved using boxes)
+  addBox(g,.05,.32,.06,pm(0x4a6680),.28,.26,0);
+  addBox(g,.16,.05,.06,pm(0x4a6680),.28,.44,0,0,0,.2);
+  addBox(g,.16,.05,.06,pm(0x4a6680),.28,.08,0,0,0,-.2);
+  // LED
+  const led=addSph(g,.03,pm(0x22ff22,0x00aa00),.18,.48,.17);
+  g.position.set(x,CTRY,CTRZ-.22);
+  scene.add(g);
+  return {group:g,meshes:[body,lid,spout],ledMesh:led,state:'idle'};
+}
+
+function buildCocoaMachine(id,x){
+  const g=new THREE.Group();
+  const mat=pm(0x3e1f00,0,20);
+  // Body (shorter, wider)
+  const body=addBox(g,.52,.58,.40,mat,0,.29,0);
+  regClickable(body,id);
+  // Brown hopper on top
+  const hopper=addCyl(g,.12,.2,.2,8,pm(0x5a2e00),0,.65,0);
+  regClickable(hopper,id);
+  // Wide nozzle
+  const noz=addCyl(g,.035,.02,.14,6,pm(0x8B4513),.0,.38,.22,-Math.PI/2);
+  regClickable(noz,id);
+  // Drip plate
+  addBox(g,.44,.03,.32,pm(0x2a1400),0,.03,.04);
+  // Chocolate color accent stripe
+  addBox(g,.52,.04,.41,pm(0x6d2d00),0,.46,0);
+  const led=addSph(g,.03,pm(0x22ff22,0x00aa00),.2,.5,.22);
+  g.position.set(x,CTRY,CTRZ-.22);
+  scene.add(g);
+  return {group:g,meshes:[body,hopper],ledMesh:led,state:'idle'};
+}
+
+function buildLemonade(id,x){
+  const g=new THREE.Group();
+  // Glass pitcher (transparent-ish)
+  const glass=addCyl(g,.13,.11,.52,12,
+    new THREE.MeshPhongMaterial({color:0xfff9c4,transparent:true,opacity:.7,shininess:100}),
+    0,.26,0);
+  regClickable(glass,id);
+  // Yellow liquid inside
+  const liquid=addCyl(g,.11,.1,.4,12,pm(0xffd600),0,.22,0);
+  regClickable(liquid,id);
+  // Lid
+  addCyl(g,.13,.13,.04,12,pm(0xf9a825),0,.55,0);
+  // Handle
+  addBox(g,.04,.3,.04,pm(0xf9a825),.2,.26,0);
+  addBox(g,.1,.04,.04,pm(0xf9a825),.18,.41,0,0,0,-.15);
+  addBox(g,.1,.04,.04,pm(0xf9a825),.18,.11,0,0,0,.15);
+  // Lemon slice decoration
+  addCyl(g,.07,.07,.015,8,pm(0xffee58),-.1,.53,.08,-Math.PI/2);
+  const led=addSph(g,.03,pm(0x22ff22,0x00aa00),.14,.5,.14);
+  g.position.set(x,CTRY,CTRZ-.22);
+  scene.add(g);
+  return {group:g,meshes:[glass,liquid],ledMesh:led,state:'idle'};
+}
+
+function buildOven(id,x){
+  const g=new THREE.Group();
+  const mat=pm(0x757575,0,30);
+  // Main body (wide)
+  const body=addBox(g,.85,.62,.44,mat,0,.31,0);
+  regClickable(body,id);
+  // Door (front)
+  const door=addBox(g,.75,.52,.02,pm(0x888888),.0,.31,.23);
+  regClickable(door,id);
+  // Door window
+  const win=new THREE.Mesh(new THREE.BoxGeometry(.52,.28,.03),
+    new THREE.MeshPhongMaterial({color:0xff6600,emissive:0x3a1500,transparent:true,opacity:.55,shininess:80}));
+  win.position.set(0,.36,.25); win.castShadow=true; g.add(win);
+  regClickable(win,id);
+  // Heating element glow (inside)
+  const glow=new THREE.PointLight(0xff6600,.8,0.6);
+  glow.position.set(0,.35,.2); g.add(glow);
+  // Control panel on top
+  addBox(g,.85,.08,.44,pm(0x616161),0,.65,0);
+  // Knobs
+  [-0.3,-0.1,.1,.3].forEach(kx=>addCyl(g,.04,.04,.06,8,pm(0x9e9e9e),kx,.68,.0,Math.PI/2));
+  // LED
+  const led=addSph(g,.03,pm(0x22ff22,0x00aa00),.35,.65,.23);
+  g.position.set(x,CTRY,CTRZ-.2);
+  scene.add(g);
+  return {group:g,meshes:[body,door,win],ledMesh:led,state:'idle',glow};
+}
+
+function buildBlender(id,x){
+  const g=new THREE.Group();
+  // Основание
+  const base=addBox(g,.38,.14,.32,pm(0x1565c0),0,.07,0);
+  regClickable(base,id);
+  // Мотор
+  const motor=addCyl(g,.17,.2,.22,10,pm(0x1a237e),0,.24,0);
+  regClickable(motor,id);
+  // Стакан (прозрачный)
+  const jar=new THREE.Mesh(new THREE.CylinderGeometry(.13,.15,.42,10),
+    new THREE.MeshPhongMaterial({color:0xa8d8ff,transparent:true,opacity:.5,shininess:120}));
+  jar.position.set(0,.57,0); jar.castShadow=true; g.add(jar);
+  regClickable(jar,id);
+  // Крышка
+  addCyl(g,.14,.13,.06,10,pm(0x1565c0),0,.81,0);
+  // Кнопки
+  [-0.08,.08].forEach(bx=>addSph(g,.03,pm(0x29b6f6,0,60),bx,.2,.18));
+  // LED
+  const led=addSph(g,.03,pm(0x22ff22,0x00aa00),0,.3,.18);
+  g.position.set(x,CTRY,CTRZ-.18);
+  scene.add(g);
+  return {group:g,meshes:[base,motor,jar],ledMesh:led,state:'idle'};
+}
+
+// Build all machines
+machineGroups['coffee']  = buildCoffeeMachine('coffee',-6.5, 0x2d2d2d, 0x1565c0);
+machineGroups['tea']     = buildKettle('tea',           -4.5);
+machineGroups['cocoa']   = buildCocoaMachine('cocoa',   -2.2);
+machineGroups['lemon']   = buildLemonade('lemon',        0.0);
+machineGroups['oven']    = buildOven('oven',             2.8);
+machineGroups['blender'] = buildBlender('blender',       5.5);
+
+// Machine labels shown on hover
+const MACH_INFO={
+  coffee: {name:'☕ Кофеварка', item:{id:'coffee', em:'☕',name:'Кофе',      brew:2200,coin:3}},
+  tea:    {name:'🫖 Чайник',    item:{id:'tea',    em:'🍵',name:'Чай',       brew:1500,coin:2}},
+  cocoa:  {name:'🍫 Какао',     item:{id:'cocoa',  em:'🍫',name:'Какао',     brew:2200,coin:3}},
+  lemon:  {name:'🍋 Лимонад',   item:{id:'lemon',  em:'🍋',name:'Лимонад',   brew:800, coin:2}},
+  oven:   {name:'🍞 Печь',      item:null},
+  blender:{name:'🥤 Блендер',   item:null},
+};
+
+const PASTRIES=[
+  {id:'crois',  em:'🥐',name:'Круассан', coin:2},
+  {id:'cake',   em:'🍰',name:'Торт',     coin:3},
+  {id:'cook',   em:'🍪',name:'Печенье',  coin:1},
+  {id:'muf',    em:'🧁',name:'Маффин',   coin:2},
+  {id:'pancake',em:'🥞',name:'Блины',    coin:2},
+  {id:'pizza',  em:'🍕',name:'Пицца',    coin:4},
+  {id:'pie',    em:'🥧',name:'Пирог',    coin:3},
+  {id:'waffle', em:'🧇',name:'Вафли',    coin:2},
+];
+
+const BLENDER_ITEMS=[
+  {id:'smoothie', em:'🥤',name:'Смузи',    coin:3},
+  {id:'milk',     em:'🍦',name:'Мороженое',coin:3},
+  {id:'juice',    em:'🧃',name:'Сок',      coin:2},
+  {id:'shake',    em:'🍓',name:'Коктейль', coin:3},
+];
+
+function buildMenu(menuEl, items, tintClass){
+  items.forEach(p=>{
+    const btn=document.createElement('div'); btn.className='pmenu-btn';
+    btn.innerHTML=`<span>${p.em}</span><span class="pmenu-nm">${p.name}</span>`;
+    btn.addEventListener('click',()=>{
+      menuEl.classList.remove('show');
+      menuOpen=false;
+      pushTray(p);
+      controls.lock();
+    });
+    menuEl.appendChild(btn);
+  });
+}
+
+const ovenMenuEl=document.getElementById('ovenmenu');
+const blenderMenuEl=document.getElementById('blendermenu');
+buildMenu(ovenMenuEl, PASTRIES);
+buildMenu(blenderMenuEl, BLENDER_ITEMS);
+
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#ovenmenu')&&!e.target.closest('#blendermenu')&&!e.target.closest('canvas')){
+    ovenMenuEl.classList.remove('show');
+    blenderMenuEl.classList.remove('show');
+  }
+});
+
+// ── STEAM PARTICLES ───────────────────────────────────────────────────────
+const steamParticles=[];
+const steamMat=new THREE.MeshLambertMaterial({color:0xdddddd,transparent:true,opacity:.65});
+
+function spawnSteam(x,y,z){
+  for(let i=0;i<3;i++){
+    const r=.02+Math.random()*.025;
+    const m=new THREE.Mesh(new THREE.SphereGeometry(r,6,6),steamMat.clone());
+    m.position.set(x+(Math.random()-.5)*.1, y+(Math.random()*.05), z+(Math.random()-.5)*.06);
+    scene.add(m);
+    steamParticles.push({mesh:m,vy:.015+Math.random()*.01,vx:(Math.random()-.5)*.004,life:1});
+  }
+}
+
+function updateSteam(){
+  for(let i=steamParticles.length-1;i>=0;i--){
+    const p=steamParticles[i];
+    p.life-=.018; p.mesh.position.y+=p.vy; p.mesh.position.x+=p.vx;
+    p.mesh.material.opacity=Math.max(0,p.life*.65);
+    p.mesh.scale.setScalar(1+(.8-p.life)*.5);
+    if(p.life<=0){scene.remove(p.mesh); steamParticles.splice(i,1);}
+  }
+}
+
+// ── GUESTS ────────────────────────────────────────────────────────────────
+const FACE_C=[0xffccbc,0xffe0b2,0xfce4ec,0xe8f5e9,0xf3e5f5,0xe3f2fd];
+const BODY_C=[0xe91e63,0x3f51b5,0xff9800,0x009688,0x9c27b0,0x2196f3];
+const HAIR_C=[0x5d4037,0x1a237e,0x880e4f,0x1b5e20,0x311b92,0x4e342e];
+
+function make3DGuest(cfg){
+  const g=new THREE.Group();
+  const fc=FACE_C[~~(Math.random()*FACE_C.length)];
+  const bc=BODY_C[~~(Math.random()*BODY_C.length)];
+  const hr=HAIR_C[~~(Math.random()*HAIR_C.length)];
+  addCyl(g,.17,.22,.58,8,lm(bc),0,.82,0);
+  const head=addSph(g,.22,pm(fc),0,1.32,0);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(.23,14,8,0,Math.PI*2,0,Math.PI*.52),lm(hr));
+  hair.position.set(0,1.32,0); g.add(hair);
+  [-0.09,.09].forEach(ex=>{
+    addSph(g,.035,pm(0x111111),ex,1.34,.19);
+    addSph(g,.012,pm(0xffffff),ex+.015,1.355,.215);
+  });
+  [-0.14,.14].forEach(cx=>{
+    const ch=new THREE.Mesh(new THREE.SphereGeometry(.055,8,6),pm(0xffb7c5));
+    ch.position.set(cx,1.26,.18); ch.scale.z=.4; g.add(ch);
+  });
+  g.position.set(cfg.x,0,cfg.z-.4);
+  g.scale.setScalar(.01); scene.add(g);
+  const t0=performance.now();
+  (function grow(){const p=Math.min((performance.now()-t0)/450,1);
+    g.scale.setScalar(p*p*(3-2*p)); if(p<1)requestAnimationFrame(grow);})();
+  return {group:g,headMesh:head};
+}
+
+function proj(v3){
+  const v=v3.clone().project(camera);
+  return {x:(v.x*.5+.5)*innerWidth, y:(1-(v.y*.5+.5))*innerHeight};
+}
+
+// ── GAME STATE ────────────────────────────────────────────────────────────
+let coins=0,happy=0,trayItems=[],brewing=false,owned=new Set();
+const tables=TABLE_CFG.map((c,i)=>({...c,guest:null,idx:i}));
+
+function spawnGuest(){
+  const t=tables.find(t=>!t.guest); if(!t)return;
+  const allDrinks=[
+    {id:'coffee',em:'☕',coin:3},{id:'tea',em:'🍵',coin:2},
+    {id:'cocoa',em:'🍫',coin:3},{id:'lemon',em:'🍋',coin:2},
+    ...BLENDER_ITEMS
+  ];
+  const drink=allDrinks[~~(Math.random()*allDrinks.length)];
+  const order=[drink];
+  // 60% — добавляют еду из печи
+  if(Math.random()>.4) order.push(PASTRIES[~~(Math.random()*PASTRIES.length)]);
+  // 20% — заказывают ещё одну позицию (3 блюда)
+  if(order.length===2&&Math.random()>.8){
+    const extra=[...PASTRIES,...BLENDER_ITEMS][~~(Math.random()*(PASTRIES.length+BLENDER_ITEMS.length))];
+    if(extra.id!==order[1].id) order.push(extra);
+  }
+  const mesh=make3DGuest(t);
+  const bub=document.createElement('div'); bub.className='bubble';
+  bub.textContent=order.map(o=>o.em).join(' '); document.body.appendChild(bub);
+  const pb=document.createElement('div'); pb.className='pbar';
+  pb.innerHTML=`<div class="pfill" id="pf${t.idx}" style="width:100%;background:#4caf50"></div>`;
+  document.body.appendChild(pb);
+  const PAT=55,start=Date.now();
+  const tmr=setInterval(()=>{
+    const p=Math.max(0,1-(Date.now()-start)/(PAT*1000));
+    const pf=document.getElementById('pf'+t.idx);
+    if(pf){pf.style.width=(p*100)+'%';pf.style.background=p>.6?'#4caf50':p>.3?'#ff9800':'#f44336';}
+    if(p<=0){clearInterval(tmr);dismissGuest(t,false);setTip('Гость ушёл не дождавшись 😔');}
+  },400);
+  t.guest={order,mesh,bub,pb,tmr};
+  setTip('Новый гость! Заказ: '+order.map(o=>o.em).join(' '));
+}
+
+function dismissGuest(t,ok){
+  if(!t.guest)return;
+  clearInterval(t.guest.tmr);
+  t.guest.bub.style.opacity='0'; t.guest.pb.style.opacity='0';
+  const g=t.guest.mesh.group,bub=t.guest.bub,pb=t.guest.pb;
+  setTimeout(()=>{bub.remove();pb.remove();scene.remove(g);},400);
+  t.guest=null;
+  setTimeout(()=>{if(Math.random()<.8)spawnGuest();},ok?5500:2500);
+}
+
+// ── MACHINE CLICK ─────────────────────────────────────────────────────────
+function handleMachineClick(id){
+  if(brewing){setTip('Подожди, идёт приготовление...');return;}
+  if(id==='oven'||id==='blender'){
+    const m=document.getElementById(id==='oven'?'ovenmenu':'blendermenu');
+    m.style.left=(innerWidth/2-75)+'px';
+    m.style.top=(innerHeight/2-100)+'px';
+    menuOpen=true;
+    m.classList.add('show');
+    controls.unlock();
+    return;
+  }
+  const info=MACH_INFO[id]; if(!info||!info.item)return;
+  const it=info.item;
+  brewing=true;
+  const mg=machineGroups[id];
+  mg.state='brewing';
+  // LED orange
+  mg.ledMesh.material.color.set(0xff9800); mg.ledMesh.material.emissive.set(0x7a4000);
+  setTip('Готовлю '+it.name+'... '+it.em);
+  // Brew progress bar
+  const bar=document.getElementById('brewbar'), fill=document.getElementById('brewfill');
+  bar.classList.add('show'); fill.style.transition='none'; fill.style.width='0';
+  setTimeout(()=>{fill.style.transition=`width ${it.brew}ms linear`; fill.style.width='100%';},30);
+  setTimeout(()=>{
+    brewing=false; mg.state='ready';
+    mg.ledMesh.material.color.set(0x22ff22); mg.ledMesh.material.emissive.set(0x00aa00);
+    bar.classList.remove('show'); fill.style.width='0';
+    pushTray(it);
+    // Spawn steam above machine
+    const wp=new THREE.Vector3(); mg.group.getWorldPosition(wp);
+    for(let i=0;i<8;i++) setTimeout(()=>spawnSteam(wp.x,wp.y+1.0,wp.z-.2),i*80);
+  },it.brew);
+}
+
+function pushTray(it){
+  trayItems.push(it);
+  document.getElementById('trayitems').innerHTML=trayItems.map(i=>`<span class="ti">${i.em}</span>`).join('');
+  document.getElementById('sbtn').classList.toggle('vis',trayItems.length>0);
+  setTip(it.em+' на подносе!');
+}
+
+function clearTray(){
+  trayItems=[]; document.getElementById('trayitems').innerHTML='';
+  document.getElementById('sbtn').classList.remove('vis');
+  // Reset all LED to green
+  Object.values(machineGroups).forEach(mg=>{
+    if(mg.state==='ready'||mg.state==='brewing'){
+      mg.state='idle';
+      mg.ledMesh.material.color.set(0x22ff22); mg.ledMesh.material.emissive.set(0x00aa00);
+    }
+  });
+  setTip('Поднос очищен.');
+}
+
+function serve(){
+  if(!trayItems.length){setTip('Поднос пуст!');return;}
+  const m=tables.find(t=>{
+    if(!t.guest)return false;
+    if(trayItems.length!==t.guest.order.length)return false;
+    return trayItems.map(i=>i.id).sort().join()===t.guest.order.map(i=>i.id).sort().join();
+  });
+  if(m){
+    const r=trayItems.reduce((s,i)=>s+i.coin,0);
+    coins+=r; document.getElementById('cv').textContent=coins;
+    happy++; document.getElementById('hv').textContent=happy;
+    coinPop('+'+r+'🪙'); spk('😊'); spk('⭐');
+    setTip('Отлично! +'+r+'🪙 Гость доволен!');
+    // Reset LED of served machines
+    trayItems.forEach(it=>{
+      const mg=machineGroups[it.id]||machineGroups['oven']||machineGroups['blender'];
+      if(mg){mg.state='idle';mg.ledMesh.material.color.set(0x22ff22);mg.ledMesh.material.emissive.set(0x00aa00);}
+    });
+    clearTray(); dismissGuest(m,true);
+  } else {
+    spk('❌'); setTip('Не тот заказ! Посмотри на пузырь над гостем 👀');
+  }
+}
+
+// ── SHOP ─────────────────────────────────────────────────────────────────
+const SHOP=[
+  {id:'plant', em:'🪴',name:'Цветок в углу',   price:12},
+  {id:'cat',   em:'🐈',name:'Котик в кафе',    price:25},
+  {id:'pic',   em:'🖼️', name:'Картина на стене', price:20},
+  {id:'cake2', em:'🎂',name:'Торт на стойке',  price:18},
+];
+const sl=document.getElementById('shoplist');
+SHOP.forEach(it=>{
+  const d=document.createElement('div'); d.className='si'; d.id='si'+it.id;
+  d.innerHTML=`<div class="si-em">${it.em}</div><div><div class="si-nm">${it.name}</div><div class="si-pr">🪙 ${it.price}</div></div>`;
+  d.addEventListener('click',()=>buy(it)); sl.appendChild(d);
+});
+const decorFns={
+  plant:()=>{ addCyl(scene,.05,.03,.45,6,lm(0x5a3010),-7,.42,-5); addSph(scene,.28,lm(0x4CAF50),-7,.78,-5); addSph(scene,.15,lm(0xf48fb1),-7,1.05,-5); },
+  cat:()=>{ addCyl(scene,.14,.14,.28,8,lm(0xf5deb3),2.5,.24,-.3); addSph(scene,.15,lm(0xf5deb3),2.5,.55,-.3); },
+  pic:()=>{ const fr=new THREE.Mesh(new THREE.BoxGeometry(1.3,1.0,.05),lm(0x7a4a1e)); fr.position.set(5.5,3.5,-7.9); scene.add(fr); const cv=new THREE.Mesh(new THREE.BoxGeometry(1.1,.8,.07),lm(0x87ceeb)); cv.position.set(5.5,3.5,-7.87); scene.add(cv); },
+  cake2:()=>{ addCyl(scene,.22,.22,.22,12,lm(0xf8bbd0),-1.5,1.07,5.0); addCyl(scene,.16,.22,.08,12,lm(0xfff9c4),-1.5,1.19,5.0); },
+};
+function buy(it){
+  if(owned.has(it.id))return;
+  if(coins<it.price){setTip('Нужно '+it.price+'🪙, у тебя '+coins+'🪙');return;}
+  coins-=it.price; document.getElementById('cv').textContent=coins;
+  owned.add(it.id);
+  const si=document.getElementById('si'+it.id); si.classList.add('owned'); si.querySelector('.si-pr').textContent='✓ Куплено';
+  if(decorFns[it.id]) decorFns[it.id]();
+  setTip(it.em+' украшает кафе!');
+}
+
+// ── RAYCASTING ───────────────────────────────────────────────────────────
+const raycaster=new THREE.Raycaster();
+const centerNDC=new THREE.Vector2(0,0);
+let hoveredId=null;
+
+const eHintEl=document.getElementById('eHint');
+
+function checkCrosshairTarget(){
+  if(!controls.isLocked){ interactTarget=null; eHintEl.classList.remove('show'); return; }
+  raycaster.setFromCamera(centerNDC,camera);
+  const hits=raycaster.intersectObjects(allClickable);
+  if(hits.length>0 && hits[0].distance<4.5){
+    const id=hits[0].object.userData.machineId;
+    const info=MACH_INFO[id];
+    if(info){
+      interactTarget=id;
+      eHintEl.textContent='E — '+info.name;
+      eHintEl.classList.add('show');
+      hoveredId=id;
+      return;
+    }
+  }
+  interactTarget=null;
+  hoveredId=null;
+  // Смотрим на стол с гостем?
+  const guestHits=raycaster.intersectObjects(tables.filter(t=>t.guest).map(t=>t.guest.mesh.headMesh));
+  if(trayItems.length && guestHits.length>0 && guestHits[0].distance<5){
+    eHintEl.textContent='E — Подать заказ'; eHintEl.classList.add('show');
+    interactTarget='__serve__';
+  } else {
+    eHintEl.classList.remove('show');
+  }
+}
+
+// ── UI EVENTS ─────────────────────────────────────────────────────────────
+document.getElementById('sbtn').addEventListener('click',serve);
+document.getElementById('cbtn').addEventListener('click',clearTray);
+document.getElementById('shopbtn').addEventListener('click',()=>document.getElementById('shopov').classList.add('show'));
+document.getElementById('shopcls').addEventListener('click',()=>document.getElementById('shopov').classList.remove('show'));
+
+// ── FEEDBACK ─────────────────────────────────────────────────────────────
+function spk(em){
+  const s=document.createElement('div'); s.className='sparkle'; s.textContent=em;
+  s.style.left=(100+Math.random()*(innerWidth-200))+'px'; s.style.top=(80+Math.random()*150)+'px';
+  document.body.appendChild(s); setTimeout(()=>s.remove(),900);
+}
+function coinPop(text){
+  const p=document.createElement('div'); p.className='cpop'; p.textContent=text;
+  p.style.left=(innerWidth/2-20)+'px'; p.style.top='80px';
+  document.body.appendChild(p); setTimeout(()=>p.remove(),1100);
+}
+let tipTmr;
+function setTip(text){
+  const t=document.getElementById('tip'); t.textContent=text; t.style.opacity='1';
+  clearTimeout(tipTmr); tipTmr=setTimeout(()=>t.style.opacity='.5',5000);
+}
+
+// ── ANIMATE ───────────────────────────────────────────────────────────────
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  const t=clock.getElapsedTime();
+
+  movePlayer(dt);
+  checkCrosshairTarget();
+
+  // Hover machine glow
+  Object.entries(machineGroups).forEach(([id,mg])=>{
+    const target=hoveredId===id?1.05:1;
+    mg.group.scale.lerp(new THREE.Vector3(target,target,target),.12);
+    // Brewing pulse
+    if(mg.state==='brewing'){
+      const pulse=.5+Math.sin(t*8)*.5;
+      mg.ledMesh.material.emissive.setRGB(.5*pulse,.25*pulse,0);
+    }
+  });
+
+  // Steam
+  updateSteam();
+  if(brewing){
+    const brewingId=Object.entries(machineGroups).find(([,mg])=>mg.state==='brewing')?.[0];
+    if(brewingId&&Math.random()<.3){
+      const wp=new THREE.Vector3(); machineGroups[brewingId].group.getWorldPosition(wp);
+      spawnSteam(wp.x,wp.y+1.0,wp.z-.2);
+    }
+  }
+
+  // Guest idle
+  tables.forEach(tb=>{
+    if(!tb.guest)return;
+    const g=tb.guest.mesh.group;
+    g.position.y=Math.sin(t*1.5+tb.idx*1.1)*.018;
+    g.rotation.y=Math.sin(t*.35+tb.idx*1.3)*.06;
+    const wp=new THREE.Vector3(); tb.guest.mesh.headMesh.getWorldPosition(wp); wp.y+=.38;
+    const sc=proj(wp);
+    tb.guest.bub.style.left=sc.x+'px'; tb.guest.bub.style.top=(sc.y-8)+'px';
+    tb.guest.pb.style.left=(sc.x-29)+'px'; tb.guest.pb.style.top=(sc.y+24)+'px';
+  });
+
+  renderer.render(scene,camera);
+}
+
+// ── START ─────────────────────────────────────────────────────────────────
+setTimeout(spawnGuest,1800);
+setInterval(()=>{ if(tables.filter(t=>!t.guest).length>0&&Math.random()<.75)spawnGuest(); },13000);
+animate();
+</script>
+</body>
+</html>
